@@ -15,6 +15,7 @@ export default async (req) => {
     const b = m === "POST" ? await body(req) : {};
     if (m === "POST" && path === "/auth/register") return await F.register(b, req);
     if (m === "POST" && path === "/auth/login") return await F.login(b, req, false);
+    if (m === "POST" && path === "/auth/staff") return await F.staffLogin(b, req);
     if (m === "POST" && path === "/admin/login") return await F.login(b, req, true);
     if (m === "POST" && path === "/auth/otp/request") return await F.otpRequest(b, req);
     if (m === "POST" && path === "/auth/otp/reset") return await F.otpReset(b);
@@ -32,6 +33,9 @@ export default async (req) => {
     if (m === "GET" && path === "/staff") return await F.staffList(c);
     if (m === "POST" && path === "/staff") return await F.staffAdd(c, b);
     if (m === "POST" && path === "/staff/remove") return await F.staffRemove(c, b);
+    if (m === "GET" && path === "/push/key") return await F.pushKey();
+    if (m === "POST" && path === "/push/subscribe") return await F.pushSubscribe(c, b);
+    if (m === "POST" && path === "/push/unsubscribe") return await F.pushUnsubscribe(c, b);
     if (m === "POST" && path === "/promo/apply") return await F.promoApply(c, b);
     if (m === "POST" && path === "/billing/init") return await F.billingInit(c, b, req);
     if (m === "GET" && path === "/billing/verify") return await F.billingVerify(c, req);
