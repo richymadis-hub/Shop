@@ -1,6 +1,6 @@
 /* KoboDesk service worker: offline cache, Background Sync, Periodic Sync, Push, Widgets */
-const C = "kd-v3";
-const SHELL = ["/", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png", "/widgets/today.json"];
+const C = "kd-v4";
+const SHELL = ["/", "/styles.css", "/app.js", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png", "/widgets/today.json"];
 
 /* ---------- tiny IndexedDB key-value helper (the page mirrors auth, queue and summary here) ---------- */
 const kv = (mode, key, val) => new Promise((res, rej) => {
@@ -28,12 +28,18 @@ self.addEventListener("activate", (e) => {
   self.clients.claim();
 });
 
-/* ---------- offline support: network first, cache fallback ---------- */
+/* ---------- offline support: images/icons cache-first, everything else network-first (4s) with cache fallback ---------- */
+const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin || u.pathname.startsWith("/api") || u.pathname.startsWith("/.well-known")) return;
+  const keep = (x) => { if (x.ok) { const cp = x.clone(); caches.open(C).then((c) => c.put(r, cp)); } return x; };
+  if (r.destination === "image") {
+    e.respondWith(caches.match(r).then((m) => m || fetch(r).then(keep)));
+    return;
+  }
   e.respondWith(
-    fetch(r).then((x) => { if (x.ok) { const cp = x.clone(); caches.open(C).then((c) => c.put(r, cp)); } return x; })
+    timeout(fetch(r), r.mode === "navigate" || /\.(js|css)$/.test(u.pathname) ? 4000 : 15000).then(keep)
       .catch(() => caches.match(r).then((m) => m || (r.mode === "navigate" ? caches.match("/") : Response.error())))
   );
 });
