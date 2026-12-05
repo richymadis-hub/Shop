@@ -46,8 +46,11 @@ export const addDays = (u, n) => { u.paidUntil = Math.max(Date.now(), u.paidUnti
 export const ipOf = (req) => (req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "x").split(",")[0].trim();
 const safeEq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
+export const uk = (u) => u.key || u.phone;
 export const pub = (u, owner = u) => ({
-  phone: u.phone, name: u.name || "", shop: owner.shop, role: u.role === "staff" ? "staff" : "owner",
+  key: uk(u), phone: u.phone || "", name: u.name || "", position: u.position || "", shop: owner.shop,
+  address: owner.address || "", shopPhone: owner.shopPhone || owner.phone || "",
+  role: u.role === "staff" ? "staff" : "owner",
   trialEnds: owner.trialEnds, paidUntil: owner.paidUntil || 0, active: activeUntil(owner) > Date.now(),
   refCode: u.role === "staff" ? "" : owner.refCode || "", remind: !!owner.remind,
 });

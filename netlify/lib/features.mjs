@@ -1,10 +1,10 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import crypto from "node:crypto";
-import { DAY, PLANS, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, pub, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
+import { DAY, PLANS, HttpError, env, store, json, str, num, phoneOf, activeUntil, addDays, pub, uk, track, markActive, rateLimit, ipOf, staffCheck, sendSms, sendWhatsApp, sendPush, pushReady } from "./core.mjs";
 
 const U = () => store("users");
-const userToken = (u) => jwt.sign({ sub: u.phone }, env("JWT_SECRET"), { expiresIn: "30d" });
+const userToken = (u) => jwt.sign({ sub: uk(u) }, env("JWT_SECRET"), { expiresIn: u.role === "staff" ? "14d" : "30d" });
 const CH = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const refGen = () => "KD" + Array.from(crypto.randomBytes(6), (x) => CH[x % 32]).join("");
 const ownerOnly = (c) => { if (!c.isOwner) throw new HttpError(403, "Only the shop owner can do this."); };
@@ -46,6 +46,7 @@ export async function login(b, req, staffOnly) {
   }
   const phone = phoneOf(idRaw), s = U(), u = await s.get(phone, { type: "json" });
   if (!u) throw new HttpError(401, "Wrong phone number or password");
+  if (u.role === "staff") throw new HttpError(401, "Staff sign in from the Staff tab using the shop's phone number and your name.");
   if ((u.lockUntil || 0) > Date.now()) throw new HttpError(429, "Too many attempts. Try again in a few minutes.");
   if (!(await bcrypt.compare(pw, u.hash))) {
     u.fails = (u.fails || 0) + 1;
@@ -53,11 +54,27 @@ export async function login(b, req, staffOnly) {
     await s.setJSON(phone, u);
     throw new HttpError(401, "Wrong phone number or password");
   }
-  const owner = u.role === "staff" ? await s.get(u.owner, { type: "json" }) : u;
-  if (!owner) throw new HttpError(401, "Wrong phone number or password");
-  if (u.suspended || owner.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
+  if (u.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
   if (u.fails || u.lockUntil) { u.fails = 0; u.lockUntil = 0; await s.setJSON(phone, u); }
   await track("login", phone, {}, { evt: false });
+  return json({ token: userToken(u), user: pub(u) });
+}
+
+// Staff sign in with the shop's phone number + their own name (no password). Staff can only record entries.
+const lc = (v) => String(v || "").trim().replace(/\s+/g, " ").toLowerCase();
+export async function staffLogin(b, req) {
+  await rateLimit("stl:" + ipOf(req), 20, 36e5);
+  const shopPhone = phoneOf(b.shopPhone || b.phone), name = lc(b.name);
+  await rateLimit("stls:" + shopPhone, 40, 36e5);
+  const notFound = () => new HttpError(401, "We could not find that staff member. Check the shop phone number and your name.");
+  const owner = await U().get(shopPhone, { type: "json" });
+  if (!owner || owner.role === "staff" || name.length < 2) throw notFound();
+  const list = (await store("staff").get(shopPhone, { type: "json" })) || [];
+  const us = (await Promise.all(list.map((k) => U().get(k, { type: "json" })))).filter(Boolean);
+  const u = us.find((x) => lc(x.name) === name);
+  if (!u) throw notFound();
+  if (u.suspended || owner.suspended) throw new HttpError(403, "Account suspended. Please contact support.");
+  await track("login", uk(u), {}, { evt: false });
   return json({ token: userToken(u), user: pub(u, owner) });
 }
 
@@ -68,7 +85,7 @@ export async function otpRequest(b, req) {
   await rateLimit("otp:" + ipOf(req), 10, 36e5);
   await rateLimit("otpp:" + phone, 3, 36e5);
   const u = await U().get(phone, { type: "json" });
-  if (u && !u.suspended) {
+  if (u && !u.suspended && u.role !== "staff") {
     const code = String(crypto.randomInt(100000, 1000000));
     await store("otp").setJSON(phone, { h: otpHash(phone, code), exp: Date.now() + 6e5, tries: 0 });
     await sendSms(phone, `Your KoboDesk code is ${code}. It expires in 10 minutes. Never share it.`);
@@ -80,14 +97,13 @@ export async function otpReset(b) {
   const phone = phoneOf(b.phone), code = String(b.code || "").trim(), pw = String(b.password || "");
   if (pw.length < 6) throw new HttpError(400, "Password must be at least 6 characters");
   const os = store("otp"), o = await os.get(phone, { type: "json" }), u = await U().get(phone, { type: "json" });
-  if (!o || !u || o.exp < Date.now() || o.tries >= 5) throw new HttpError(400, "Code expired or invalid. Request a new one.");
+  if (!o || !u || u.role === "staff" || o.exp < Date.now() || o.tries >= 5) throw new HttpError(400, "Code expired or invalid. Request a new one.");
   const good = crypto.timingSafeEqual(Buffer.from(otpHash(phone, code)), Buffer.from(o.h));
   if (!good) { o.tries++; await os.setJSON(phone, o); throw new HttpError(400, "Wrong code. Please check and try again."); }
   u.hash = await bcrypt.hash(pw, 10); u.fails = 0; u.lockUntil = 0;
   await U().setJSON(phone, u); await os.delete(phone);
   await track("password_reset", phone);
-  const owner = u.role === "staff" ? await U().get(u.owner, { type: "json" }) : u;
-  return json({ token: userToken(u), user: pub(u, owner || u) });
+  return json({ token: userToken(u), user: pub(u) });
 }
 
 export async function me(c) {
@@ -95,9 +111,18 @@ export async function me(c) {
   return json({ user: pub(c.u, c.owner), ref: { count: c.owner.refCount || 0 } });
 }
 export async function settings(c, b) {
-  if (typeof b.name === "string") c.u.name = str(b.name, 40);
-  if (c.isOwner && typeof b.remind === "boolean") c.owner.remind = b.remind;
-  await U().setJSON(c.u.phone, c.u);
+  if (c.isOwner) {
+    if (typeof b.name === "string") c.u.name = str(b.name, 40);
+    if (typeof b.shop === "string") { const v = str(b.shop, 60); if (v.length < 2) throw new HttpError(400, "Enter your shop name"); c.owner.shop = v; }
+    if (typeof b.address === "string") c.owner.address = str(b.address, 160);
+    if (typeof b.shopPhone === "string") {
+      const v = str(b.shopPhone, 20);
+      if (v && !/^[\d+\s()-]{7,20}$/.test(v)) throw new HttpError(400, "Enter a valid shop phone number");
+      c.owner.shopPhone = v;
+    }
+    if (typeof b.remind === "boolean") c.owner.remind = b.remind;
+  }
+  await U().setJSON(uk(c.u), c.u);
   return json({ user: pub(c.u, c.owner) });
 }
 export async function reminderTest(c) {
@@ -133,11 +158,11 @@ function cleanEntry(e) {
   const amount = Math.round(Number(e.amount));
   if (!(amount > 0 && amount < 1e9)) throw new HttpError(400, "Invalid amount");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date)) throw new HttpError(400, "Invalid date");
-  const item = e.type === "sale" && /^[\w-]{8,40}$/.test(e.itemId || "") && Number(e.qty) > 0;
+  const item = e.type !== "expense" && /^[\w-]{8,40}$/.test(e.itemId || "") && Number(e.qty) > 0;
   return {
     id: e.id, type: e.type, amount, date: e.date, method: e.method === "transfer" ? "transfer" : "cash",
-    party: str(e.party, 60), phone: phoneOf(e.phone, true), note: str(e.note, 120), paid: !!e.paid, del: !!e.del,
-    ts: Number(e.ts) || Date.now(), itemId: item ? e.itemId : "", qty: item ? num(e.qty, 0.01, 1e6) : 0,
+    party: str(e.party, 60), phone: phoneOf(e.phone, true), note: str(e.note, 200), paid: !!e.paid, del: !!e.del,
+    ts: Number(e.ts) || Date.now(), itemId: item ? e.itemId : "", itemName: item ? str(e.itemName, 40) : "", qty: item ? num(e.qty, 0.01, 1e6) : 0,
   };
 }
 export async function getEntries(c) {
@@ -157,7 +182,7 @@ export async function saveEntries(c, b) {
     if (!c.isOwner && ex && (e.del || e.amount !== ex.amount || e.type !== ex.type)) throw new HttpError(403, "Only the shop owner can edit or delete entries.");
     if (ex) move(ex, 1);
     if (e.del) { map.delete(e.id); continue; }
-    const fin = !c.isOwner && ex ? { ...ex, paid: e.paid } : { ...e, by: ex ? ex.by : c.u.name || c.u.phone };
+    const fin = !c.isOwner && ex ? { ...ex, paid: e.paid } : { ...e, by: ex ? ex.by : c.u.name || (c.isOwner ? "Owner" : "Staff") };
     move(fin, -1);
     map.set(fin.id, fin);
   }
@@ -200,29 +225,31 @@ export async function removeStock(c, b) {
 
 export async function staffList(c) {
   ownerOnly(c);
-  const ph = (await store("staff").get(c.shop, { type: "json" })) || [];
-  const us = (await Promise.all(ph.map((p) => U().get(p, { type: "json" })))).filter(Boolean);
-  return json({ staff: us.map((u) => ({ phone: u.phone, name: u.name, suspended: !!u.suspended })) });
+  const ks = (await store("staff").get(c.shop, { type: "json" })) || [];
+  const us = (await Promise.all(ks.map((k) => U().get(k, { type: "json" })))).filter(Boolean);
+  return json({ staff: us.map((u) => ({ key: uk(u), name: u.name, position: u.position || "Staff", suspended: !!u.suspended })) });
 }
 export async function staffAdd(c, b) {
   ownerOnly(c); needAccess(c);
-  const phone = phoneOf(b.phone), name = str(b.name, 40), pw = String(b.password || "");
+  const name = str(b.name, 40).replace(/\s+/g, " "), position = str(b.position, 30);
   if (name.length < 2) throw new HttpError(400, "Enter the staff member's name");
-  if (pw.length < 6) throw new HttpError(400, "Password must be at least 6 characters");
+  if (position.length < 2) throw new HttpError(400, "Enter the staff position, e.g. Cashier");
   const ss = store("staff"), list = (await ss.get(c.shop, { type: "json" })) || [];
   if (list.length >= 5) throw new HttpError(400, "You can add up to 5 staff accounts");
-  if (await U().get(phone, { type: "json" })) throw new HttpError(409, "This number already has an account");
-  await U().setJSON(phone, { phone, role: "staff", owner: c.shop, name, shop: c.owner.shop, hash: await bcrypt.hash(pw, 10), created: Date.now() });
-  list.push(phone); await ss.setJSON(c.shop, list);
-  await track("staff_added", c.shop, { staff: phone });
+  const us = (await Promise.all(list.map((k) => U().get(k, { type: "json" })))).filter(Boolean);
+  if (us.some((x) => String(x.name || "").trim().toLowerCase() === name.toLowerCase())) throw new HttpError(409, "A staff member with this name already exists");
+  const key = "s_" + crypto.randomBytes(8).toString("hex");
+  await U().setJSON(key, { key, role: "staff", owner: c.shop, name, position, shop: c.owner.shop, created: Date.now() });
+  list.push(key); await ss.setJSON(c.shop, list);
+  await track("staff_added", c.shop, { staff: key });
   return json({ ok: true });
 }
 export async function staffRemove(c, b) {
   ownerOnly(c);
-  const phone = phoneOf(b.phone), ss = store("staff"), list = (await ss.get(c.shop, { type: "json" })) || [];
-  if (!list.includes(phone)) throw new HttpError(404, "Staff account not found");
-  await U().delete(phone);
-  await ss.setJSON(c.shop, list.filter((p) => p !== phone));
+  const key = str(b.key || b.phone, 40), ss = store("staff"), list = (await ss.get(c.shop, { type: "json" })) || [];
+  if (!list.includes(key)) throw new HttpError(404, "Staff account not found");
+  await U().delete(key);
+  await ss.setJSON(c.shop, list.filter((p) => p !== key));
   return json({ ok: true });
 }
 
