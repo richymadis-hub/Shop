@@ -23,13 +23,14 @@ export async function adminRoute(req, path, m, url, b) {
   if (m === "GET" && path === "/overview") {
     const now = Date.now(), us = (await all(users)).filter((u) => u.phone), owners = us.filter((u) => u.role !== "staff");
     const pays = (await all(store("payments"), 5000)).filter((p) => p.kobo), live = pays.filter((p) => !p.refunded);
+    const sst = store("staff"), staffAccounts = (await Promise.all((await sst.list()).blobs.map((k) => sst.get(k.key, { type: "json" })))).reduce((a, l) => a + (Array.isArray(l) ? l.length : 0), 0);
     const days = [...Array(14)].map((_, i) => wat(now - (13 - i) * DAY));
     const series = await Promise.all(days.map(async (d) => ({ day: d, ...((await store("stats").get("d:" + d, { type: "json" })) || {}) })));
     const act = (await Promise.all([...Array(7)].map((_, i) => store("act").get("a:" + wat(now - i * DAY), { type: "json" })))).map((a) => a || []);
     return json({
       role,
       metrics: {
-        shops: owners.length, staffAccounts: us.length - owners.length,
+        shops: owners.length, staffAccounts,
         paidActive: owners.filter((u) => (u.paidUntil || 0) > now).length,
         trialActive: owners.filter((u) => (u.paidUntil || 0) <= now && (u.trialEnds || 0) > now).length,
         expired: owners.filter((u) => activeUntil(u) <= now).length, suspended: us.filter((u) => u.suspended).length,
