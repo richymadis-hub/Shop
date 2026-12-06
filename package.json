@@ -1,2 +1,20 @@
-{"name":"kobodesk","version":"1.0.0","private":true,"type":"module","engines":{"node":">=18"},
-"dependencies":{"@netlify/blobs":"^8.1.0","bcryptjs":"^2.4.3","jsonwebtoken":"^9.0.2","web-push":"^3.6.7"}}
+{
+  "name": "kobodesk",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node server.mjs"
+  },
+  "optionalDependencies": {
+    "@netlify/blobs": "^8.1.0",
+    "web-push": "^3.6.7"
+  }
+}

@@ -1,0 +1,21 @@
+# Cloudflare Workers config. Deploy with:  npx wrangler deploy      (or connect the repo in the Cloudflare dashboard)
+name = "kobodesk"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"      # makes yourdomain.com/admin open admin.html
+
+# ---- DATABASE (required): create one D1 database, then uncomment and paste its id ----
+#   npx wrangler d1 create kobodesk
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "kobodesk"
+# database_id = "PASTE-THE-ID-HERE"
+
+# Daily reminder at 17:30 UTC = 6:30 PM Nigeria
+[triggers]
+crons = ["30 17 * * *"]
