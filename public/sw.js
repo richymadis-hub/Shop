@@ -1,5 +1,5 @@
 /* KoboDesk service worker: offline cache, Background Sync, Periodic Sync, Push, Widgets */
-const C = "kd-v4";
+const C = "kd-v5";
 const SHELL = ["/", "/styles.css", "/app.js", "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png", "/widgets/today.json"];
 
 /* ---------- tiny IndexedDB key-value helper (the page mirrors auth, queue and summary here) ---------- */

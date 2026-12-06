@@ -20,8 +20,10 @@ const daysAgo=s=>Math.max(0,Math.floor((Date.now()-new Date(s+"T00:00:00"))/864e
 function cleanPhone(v){let p=String(v||"").replace(/\D/g,"");if(!p)return"";if(p.startsWith("0"))p="234"+p.slice(1);return/^234[789]\d{9}$/.test(p)?p:null}
 const showPhone=p=>p&&p.startsWith("234")?"0"+p.slice(3):p||"";
 
-async function api(p,o={}){const r=await fetch("/api"+p,{method:o.method||"GET",headers:{"content-type":"application/json",...(S.token?{authorization:"Bearer "+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined});
- const d=await r.json().catch(()=>({}));if((r.status===401||r.status===403)&&S.token&&!p.startsWith("/auth")){logout(true);toast(d.error||"Please log in again")}
+async function api(p,o={}){let r;try{r=await fetch("/api"+p,{method:o.method||"GET",headers:{"content-type":"application/json",...(S.token?{authorization:"Bearer "+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined})}catch{throw Object.assign(new Error("No internet connection. Please try again."),{status:0})}
+ const d=await r.json().catch(()=>null);
+ if(!d||typeof d!=="object"){const e=new Error(r.status===404||r.status===405?"The KoboDesk server (/api) was not found on this website. The backend is not deployed here yet. See README.":"The server sent an unexpected reply ("+r.status+"). Please try again.");e.status=r.status;throw e}
+ if((r.status===401||r.status===403)&&S.token&&!p.startsWith("/auth")){logout(true);toast(d.error||"Please log in again")}
  if(!r.ok){const e=new Error(d.error||"Request failed");e.status=r.status;throw e}return d}
 
 /* ---------- entries ---------- */
@@ -87,15 +89,15 @@ $("#editf").onsubmit=ev=>{ev.preventDefault();const f=ev.target,e=all().find(x=>
  push({...e,amount,note:f.note.value.trim(),party:e.type==="debt"?f.party.value.trim():e.party,phone:e.type==="debt"?ph:e.phone});$("#editd").close();toast("Updated")};
 
 /* ---------- auth ---------- */
-function setMode(m){S.mode=m;$$("#auth .tabs button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));const reg=m==="register",st=m==="staff";
- $("#shopin").hidden=!reg;$("#shopin").required=reg;$("#refin").hidden=!reg;$("#staffin").hidden=!st;$("#staffin").required=st;$("#pwin").hidden=st;$("#pwin").required=!st;$("#forgot").hidden=m!=="login";
- $("#phonein").placeholder=st?"Shop's phone number":"WhatsApp phone number";$("#asub").textContent=reg?"Start 14-day free trial":st?"Sign in as staff":"Log in";
- $("#at").textContent=reg?"Create your shop account":st?"Staff sign in":"Welcome back";$("#aerr").textContent=""}
+function setMode(m){S.mode=m;$$("#auth .tabs button").forEach(b=>b.classList.toggle("on",b.dataset.m===m));const reg=m==="register";
+ $("#shopin").hidden=!reg;$("#shopin").required=reg;$("#addrin").hidden=!reg;$("#refin").hidden=!reg;$("#forgot").hidden=m!=="login";
+ $("#pwin").autocomplete=reg?"new-password":"current-password";$("#asub").textContent=reg?"Start 14-day free trial":"Log in";
+ $("#at").textContent=reg?"Create your shop account":"Welcome back";$("#aerr").textContent=""}
 function logout(silent){localStorage.removeItem("kd_token");S.token="";S.user=null;S.entries=[];S.queue=[];S.stock=[];persist();$$("dialog[open]").forEach(d=>d.close());render();if(!silent)toast("Logged out")}
 function openBill(){const u=S.user||{};if(u.role==="staff"){toast("Ask the shop owner to renew the pass");return}$("#bst").textContent=u.active?"Your access is active. Renew any time; time is added to your current balance.":"Your free trial has ended. Choose a pass to keep recording.";if(!$("#bill").open)$("#bill").showModal()}
 $("#af").onsubmit=async ev=>{ev.preventDefault();const f=Object.fromEntries(new FormData(ev.target)),b=$("#asub");b.disabled=true;$("#aerr").textContent="";
- try{const d=S.mode==="staff"?await api("/auth/staff",{method:"POST",body:{shopPhone:f.phone,name:f.staffname}}):await api("/auth/"+S.mode,{method:"POST",body:f});
-  if(d.user&&d.user.staff){sessionStorage.setItem("at",d.token);location.href="/admin.html";return}
+ try{const d=await api("/auth/"+S.mode,{method:"POST",body:f});
+  if(d.user&&d.user.staff){sessionStorage.setItem("at",d.token);location.href="/admin";return}   // team usernames belong in the back office
   S.token=d.token;localStorage.kd_token=d.token;S.user=d.user;S.entries=[];S.queue=[];S.stock=[];persist();$("#auth").close();ev.target.reset();render();sync();
   toast(S.mode==="register"?"Welcome! Your 14-day trial has started":"Welcome back, "+(S.user.name||S.user.shop));setTimeout(maybeInstallPopup,2500)}
  catch(e){$("#aerr").textContent=e.message}finally{b.disabled=false}};
@@ -326,7 +328,7 @@ function renderAccount(me,st){const u=S.user,own=!isStaff(),left=Math.max(0,Math
  else h+=`<div class="li" style="margin-top:8px"><div><b>Shop</b><small>${esc(u.address||"No address set")}${u.shopPhone?" · "+esc(u.shopPhone):""}</small></div></div><p class="hint" style="margin-top:8px">You are signed in as staff. You can record sales, expenses and credit sales and print invoices.</p>`;
  if(own)h+=`<h4>Refer and earn</h4><p class="hint" style="margin-bottom:8px">Friends get 7 extra trial days. You get 7 free days when they pay.</p><div class="li"><div><b>${esc(u.refCode||"...")}</b><small>${(me&&me.ref.count)||0} friends rewarded</small></div><div class="acts"><button class="btn sm ghost" data-ua="copyref">Copy link</button><button class="btn sm soft" data-ua="shareref">WhatsApp</button></div></div>
  <h4>Daily reminder</h4><label class="li" style="cursor:pointer"><span>6:30 PM reminder to close my shop</span><input type="checkbox" id="remtog" style="width:auto;min-height:0" ${u.remind?"checked":""}></label><label class="li" style="cursor:pointer"><span>Push notifications on this device</span><input type="checkbox" id="pushtog" style="width:auto;min-height:0"></label><button class="btn sm ghost" data-ua="remtest">Send me a test reminder</button>
- <h4>Staff <span class="pill2">${st.length} of 5</span></h4><p class="hint" style="margin-bottom:8px">No passwords. Staff sign in from the Staff tab using your shop's phone number <b>${esc(showPhone(u.phone))}</b> and their name.</p>
+ <h4>Staff <span class="pill2">${st.length} of 5</span></h4><p class="hint" style="margin-bottom:8px">No passwords. Staff sign in at <b>${esc(location.host)}/admin</b> using your shop's phone number <b>${esc(showPhone(u.phone))}</b> and their name.</p>
  ${st.length?st.map(s=>`<div class="li"><div><b>${esc(s.name)}</b><small>${esc(s.position)}</small></div><button class="btn sm danger" data-ua="rmstaff" data-p="${esc(s.key)}">Remove</button></div>`).join(""):'<div class="empty">No staff yet.</div>'}
  <form class="f" id="sff" style="margin-top:8px"><div class="two"><input name="name" placeholder="Staff name" required maxlength="40"><input name="position" list="poslist" placeholder="Position" required maxlength="30"></div><datalist id="poslist"><option>Manager</option><option>Supervisor</option><option>Cashier</option><option>Sales attendant</option><option>Store keeper</option><option>Accountant</option></datalist><button class="btn primary">Add staff</button></form>`;
  if(canInstall())h+=`<button class="btn soft block" style="margin-top:14px" data-ua="install">${ico("install","s")}Install KoboDesk app</button>`;

@@ -77,7 +77,7 @@
 <div class="price"><div class="card"><h3>Weekly</h3><div class="big">₦350</div><p>Pay as you go</p></div>
 <div class="card hot"><span class="tag">BEST VALUE</span><h3>Monthly</h3><div class="big">₦1,500</div><p>Just ₦50/day</p></div></div>
 <div class="cta"><button class="btn" data-act="auth" data-m="register">Start free, no card needed</button></div></div></section>
-<footer>© KoboDesk · Made for Nigerian shop owners · kobodesk.ng</footer>
+<footer>© KoboDesk · Made for Nigerian shop owners · <a href="/admin" style="color:#8fe3be">Staff and team sign in</a></footer>
 </div>
 
 <div id="app" hidden>
@@ -118,8 +118,8 @@
 
 <!-- ===== dialogs (each has a close button; backdrop click and Esc also close) ===== -->
 <dialog id="auth"><div class="dc"><div class="dh"><h3 id="at">Create your shop account</h3><button class="x" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
-<div class="tabs"><button data-m="register" class="on">Sign up</button><button data-m="login">Log in</button><button data-m="staff">Staff</button></div>
-<form id="af"><input name="shop" placeholder="Shop name" id="shopin"><input name="phone" id="phonein" type="tel" placeholder="WhatsApp phone number" required><input name="staffname" id="staffin" placeholder="Your name" hidden autocomplete="name"><input name="password" id="pwin" type="password" placeholder="Password (min 6 characters)" minlength="6" required autocomplete="current-password"><input name="ref" id="refin" placeholder="Referral code (optional)" autocapitalize="characters"><div class="err" id="aerr"></div><a href="#" id="forgot" hidden style="text-align:center;font-size:13px;font-weight:600">Forgot password?</a><button class="btn primary" id="asub">Start 14-day free trial</button></form></div></dialog>
+<div class="tabs"><button data-m="register" class="on">Sign up</button><button data-m="login">Log in</button></div>
+<form id="af"><input name="shop" placeholder="Shop name" id="shopin" autocomplete="organization"><input name="address" placeholder="Shop address (shown on invoices)" id="addrin" autocomplete="street-address"><input name="phone" id="phonein" type="tel" placeholder="WhatsApp phone number" required autocomplete="tel"><input name="password" id="pwin" type="password" placeholder="Password (min 6 characters)" minlength="6" required autocomplete="current-password"><input name="ref" id="refin" placeholder="Referral code (optional)" autocapitalize="characters"><div class="err" id="aerr"></div><a href="#" id="forgot" hidden style="text-align:center;font-size:13px;font-weight:600">Forgot password?</a><button class="btn primary" id="asub">Start 14-day free trial</button></form><p class="hint" style="text-align:center">Staff or team member? <a href="/admin">Sign in here</a></p></div></dialog>
 
 <dialog id="bill"><div class="dc"><div class="dh"><h3>KoboDesk pass</h3><button class="x" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div><p id="bst" class="hint"></p>
 <div class="two" style="grid-template-columns:1fr auto"><input id="promo" placeholder="Promo code (optional)" autocapitalize="characters"><button class="btn sm primary" id="promoBtn" type="button">Apply</button></div><div id="promoMsg" class="err"></div>
